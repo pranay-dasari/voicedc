@@ -25,3 +25,41 @@ Appended after every phase.
 - No `postgres:16` image locally. No Gemini/Google environment variable names in the shell.
 - Live API model availability only skimmed through web search; not verified. Phase 5 does the documentation check.
 - Ten decisions (D1–D10) and twenty defaults (A1–A20) are open in `PHASE0_PLAN.md`.
+
+## Phase 1 — Foundation (2026-12-03)
+
+Plan approved with recommended decisions D1–D10 and defaults A1–A20.
+
+1. **Objective:** both apps start, talk to each other and to Postgres. Met.
+2. **Tasks:** own git repo; `backend/` and `frontend/` scaffold; compose with PostgreSQL 16;
+   pydantic-settings; `/health`, `/health/db`; CORS; `{code,message}` errors; Makefile;
+   env examples; PWA manifest and service worker; theme tokens.
+3. **Files:** `docker-compose.yml`, `Makefile`, `README.md`, `.gitignore`, `.claude/launch.json`,
+   `backend/**`, `frontend/**`, `tests/**`.
+4. **Instructions:** no credential literals in tracked config; `.env` files gitignored.
+5. **Commands:** `make lint`, `make test`, `make e2e`, `docker compose up -d db`, `make dev`.
+6. **Tests:** backend 7 passed: the four required (`test_health_ok`, `test_health_db_ok`,
+   `test_unknown_route_404_shape`, `test_error_handler_hides_internals`) plus
+   `test_health_db_down_returns_safe_503`, `test_cors_rejects_unlisted_origin`,
+   `test_pg_trgm_installed`. Frontend 2 passed. Lint and type checks clean.
+   `make e2e`: skipped (no Playwright tests until Phase 4).
+7. **Result:** `GET /health/db` → `{"db":"ok","migration":"0001"}`. Migration up, down, up clean.
+8. **Manual (built-in browser, 390×844 and 375×812):** shell loads, both services "Connected";
+   database stopped → "Unavailable" and API returns a safe 503; production build registers the
+   service worker, manifest and icons load, button is 48 px, no horizontal scroll; with the
+   preview server stopped the shell still loaded from cache. Not tried on a physical phone.
+9. **Risks / issues met:**
+   - Port 5433 was taken during the phase by a PostgreSQL belonging to another local project
+     (`memoory`), so the VoiceDC container could not restart. Moved to **5440** and changed the
+     URL host to `127.0.0.1` so it cannot resolve to a different server on `::1`. The other
+     process was not touched. This replaces the 5433 default in the Phase 0 plan.
+   - Something on this machine polls `GET /api/v1/health` on port 8000 and gets 404. VoiceDC
+     does not request that path. Another local app may expect port 8000.
+   - FastAPI's catch-all exception handler would send 500s without CORS headers; unexpected
+     errors are caught by middleware inside the CORS layer instead.
+   - CORS does not cover WebSockets: Phase 5 must check `Origin` on `/ws/voice`.
+10. **Checklist:** both start ✔, health green ✔, no secrets ✔, theme tokens ✔, lint clean ✔.
+
+Choices beyond the letter of the plan: migration `0001` only enables `pg_trgm` (so `/health/db`
+has a head); the Phase 2 schema will be `0002`. `app/errors.py` was added to the §4.1 layout.
+TypeScript is held at 5.9 because `typescript-eslint` does not support 7.

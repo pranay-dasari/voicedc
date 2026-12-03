@@ -1,0 +1,22 @@
+name: voicedc
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: voicedc
+      POSTGRES_DB: voicedc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run "make env" first}
+    ports:
+      # 5440 on the host: other local PostgreSQL servers use 5432 and 5433.
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U voicedc -d voicedc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:
