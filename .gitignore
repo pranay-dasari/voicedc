@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# node
+node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+
+# misc
+.DS_Store
+*.log
+# identical copy of IMPLEMENTATION_PROMPT.md; ignored so the two cannot drift in git
+VoiceDC_Claude_Code_Master_Prompt_1.md
