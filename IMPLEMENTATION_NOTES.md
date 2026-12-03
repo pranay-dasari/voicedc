@@ -63,3 +63,43 @@ Plan approved with recommended decisions D1–D10 and defaults A1–A20.
 Choices beyond the letter of the plan: migration `0001` only enables `pg_trgm` (so `/health/db`
 has a head); the Phase 2 schema will be `0002`. `app/errors.py` was added to the §4.1 layout.
 TypeScript is held at 5.9 because `typescript-eslint` does not support 7.
+
+## Phase 2 — Schema and seed data (2026-12-03)
+
+Phase 1 approved and committed on a new branch, `build`; `main` holds only the Phase 0 commit.
+
+1. **Objective:** the §4.4 data model exists, with constraints that reject bad states. Met, with
+   the two gaps listed under risks.
+2. **Tasks:** SQLAlchemy 2.0 models; migration `0002`; idempotent seed; scrypt PIN hashing.
+3. **Files:** `backend/app/models/*`, `backend/alembic/versions/0002_initial_schema.py`,
+   `backend/alembic/env.py`, `backend/app/seed/seed_data.py`, `backend/app/security.py`,
+   `Makefile` (`seed`), `backend/.env.example` (`DEMO_PINS`), `tests/conftest.py`, `tests/db/*`,
+   `tests/api/test_health.py` (expects the current migration head), `README.md`.
+4. **Instructions:** `pending_qty` is generated; nothing updates `ordered_qty`. Migration DDL was
+   extracted from §4.4 programmatically (comments removed).
+5. **Commands:** `make migrate`, `make seed` (twice), `make lint`, `make test`, `make e2e`,
+   `docker compose up -d db`, `make dev`.
+6. **Tests:** backend 27 passed, including the six required (`test_pending_generated`,
+   `test_no_over_dispatch_constraint`, `test_negative_qty_rejected`, `test_order_no_unique`,
+   `test_idempotency_key_unique`, `test_seed_counts`), `test_pending_is_generated_not_stored_input`
+   (§3), migration up/down/up on a scratch database, and a model-vs-database drift check.
+   Frontend 2 passed. `make e2e` skipped (Phase 4).
+   First run had 2 failures, both wrong expectations in new tests: the database rejected the
+   write through a different constraint than the test named. Tests corrected, suite re-run.
+7. **Result:** met.
+8. **Manual (psql, dev database):** seed table as specified; 5 customers; 3 users with scrypt
+   hashes; 1 billed history dispatch; version 0002. A direct over-dispatch `UPDATE` was rejected
+   by `no_over_dispatch`. PWA shows both services connected, schema version 0002.
+9. **Risks / gaps:**
+   - `ordered_qty` immutability is an ORM guard only. Raw SQL or a bulk `update()` bypasses it.
+     A database trigger would close this but goes beyond the §4.4 schema.
+   - §4.4 allows a `dispatch_lines` row whose order line belongs to another order than its
+     dispatch. Phase 3's commit must guarantee the match.
+   - `dispatches.dispatch_date` defaults to the database's `CURRENT_DATE` (UTC). Phase 3 must set
+     it explicitly in Asia/Kolkata (A12).
+10. **Checklist:** migration up+down clean ✔, constraints proven by rejected writes ✔,
+    seed idempotent ✔.
+
+Choices beyond the spec: sample item names and SKUs for 1019, 1011, 1007 (A13); fixed order dates;
+a billed history dispatch behind 1007 so `dispatched_qty` equals the sum of its lines;
+`app/security.py` added to the layout.

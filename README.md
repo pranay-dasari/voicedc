@@ -3,12 +3,12 @@
 Voice dispatch recording for warehouse clerks. Hackathon prototype; the spec is
 [IMPLEMENTATION_PROMPT.md](IMPLEMENTATION_PROMPT.md).
 
-## Status: Phase 1 (foundation)
+## Status: Phase 2 (schema and seed data)
 
-Working: the API, PostgreSQL, health checks, and an installable PWA shell that shows whether
-both are reachable.
+Working: the API, PostgreSQL, health checks, an installable PWA shell that shows whether
+both are reachable, the database schema and the demo seed data.
 
-**Not built yet:** database schema, dispatch logic, login, screens, voice, Gemini, accounts view,
+**Not built yet:** dispatch logic, login, screens, voice, Gemini, accounts view,
 export, offline queue. Playwright tests start in Phase 4.
 
 ## Requirements
@@ -42,7 +42,45 @@ cd frontend && npm run build && npm run preview
 | `make lint` | ruff, mypy, tsc, eslint |
 | `make check` | lint + test |
 | `make e2e` | prints SKIPPED until Phase 4 |
-| `make seed` | fails on purpose until Phase 2 |
+| `make migrate` | applies database migrations |
+| `make seed` | inserts missing demo data; safe to re-run, does not reset anything |
+
+## Data
+
+Run `make seed` once after the first start.
+
+| Order | Customer | Item | Ordered | Dispatched | Pending |
+|---|---|---|---|---|---|
+| 1024 | ABC Traders | M8 Flange Bolt | 60 | 0 | 60 |
+| 1031 | ABC Traders | M10 Hex Nut | 25 | 0 | 25 |
+| 1019 | Sample Co A | Sample Washer | 100 | 0 | 100 |
+| 1011 | Sample Co B | Sample Bracket | 20 | 0 | 20 |
+| 1007 | Shree Metals | Sample Clamp | 50 | 50 | 0 (closed) |
+
+Order 1007 has one seed history dispatch, marked `billed`.
+
+### Demo logins (demo only, public by design)
+
+| User | PIN |
+|---|---|
+| clerk | 1111 |
+| accounts | 2222 |
+| supervisor | 3333 |
+
+PINs come from `DEMO_PINS` and are stored as scrypt hashes. Four-digit PINs are not real
+authentication. There is no login endpoint yet (Phase 3).
+
+### How partial dispatch is represented
+
+`ordered_qty` is written once and never updated. Each dispatch appends rows to `dispatch_lines`
+and increments `order_lines.dispatched_qty` inside the same transaction. `pending_qty` is a
+generated column, so it cannot be set directly, and the `no_over_dispatch` check makes a negative
+pending physically impossible at the database level, independent of any application bug or model
+hallucination. Two partial dispatches of 30 and 20 against 100 leave two `dispatches` rows, two
+`dispatch_lines` rows, `dispatched_qty = 50`, `pending_qty = 50`.
+
+(The dispatch logic that does this arrives in Phase 3. The immutability of `ordered_qty` is
+guarded in application code only; the schema does not forbid a raw SQL update.)
 
 ## Configuration
 
@@ -55,6 +93,8 @@ over the LAN is not set up yet.
 
 ## Known limitations
 
+- The database does not stop a raw SQL update of `ordered_qty`, or a dispatch line that points
+  at a different order from its dispatch. Both must be enforced by application code.
 - `npm audit` reports 4 moderate findings in build-time tooling (`glob`/`minimatch` via
   `vite-plugin-pwa`). `npm audit --omit=dev` reports none.
 - Python dependencies have minimum versions only; there is no lock file.

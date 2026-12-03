@@ -45,6 +45,8 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
 
 [tool.ruff.lint.per-file-ignores]
 "../tests/**" = ["S101"]
+# DDL is kept exactly as written in the spec
+"alembic/versions/0002_initial_schema.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 # the local alembic/ migrations folder must not make the library look first-party

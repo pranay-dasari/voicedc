@@ -1,8 +1,14 @@
+from pathlib import Path
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.config import Settings
 from app.main import create_app
+
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "backend" / "alembic.ini"
 
 
 async def test_health_ok(client: AsyncClient) -> None:
@@ -14,7 +20,8 @@ async def test_health_ok(client: AsyncClient) -> None:
 async def test_health_db_ok(client: AsyncClient) -> None:
     response = await client.get("/health/db")
     assert response.status_code == 200
-    assert response.json() == {"db": "ok", "migration": "0001"}
+    head = ScriptDirectory.from_config(Config(ALEMBIC_INI)).get_current_head()
+    assert response.json() == {"db": "ok", "migration": head}
 
 
 async def test_health_db_down_returns_safe_503() -> None:

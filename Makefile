@@ -24,8 +24,8 @@ db: env
 migrate: install db
 	cd backend && $(BIN)/alembic upgrade head
 
-seed:
-	@echo "seed: arrives in Phase 2" && exit 1
+seed: migrate
+	cd backend && $(BIN)/python -m app.seed.seed_data
 
 dev: migrate
 	@trap 'kill 0' INT TERM EXIT; \

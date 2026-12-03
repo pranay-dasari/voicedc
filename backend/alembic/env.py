@@ -8,13 +8,14 @@ from sqlalchemy.engine import Connection
 
 from app.config import get_settings
 from app.db import make_engine
+from app.models import Base
 
 if context.config.config_file_name is not None:
     fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 
 
 def _run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=None)
+    context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
 

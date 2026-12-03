@@ -12,12 +12,24 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.main import create_app
+from app.seed.seed_data import parse_pins, seed
 
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
 ORIGIN = "http://localhost:5173"
+TEST_PINS = parse_pins("clerk:1111,accounts:2222,supervisor:3333")
+
+
+def run_alembic(url: str, *args: str) -> None:
+    subprocess.run(  # noqa: S603 - fixed command
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND,
+        env={**os.environ, "DATABASE_URL": url},
+        check=True,
+    )
 
 
 async def _ensure_database(url: str) -> None:
@@ -42,12 +54,7 @@ def database_url() -> str:
     base = make_url(Settings().database_url.get_secret_value())
     url = base.set(database=f"{base.database}_test").render_as_string(hide_password=False)
     asyncio.run(_ensure_database(url))
-    subprocess.run(  # noqa: S603 - fixed command
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=BACKEND,
-        env={**os.environ, "DATABASE_URL": url},
-        check=True,
-    )
+    run_alembic(url, "upgrade", "head")
     return url
 
 
@@ -72,3 +79,22 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http:
         yield http
+
+
+@pytest.fixture
+async def session(app: FastAPI) -> AsyncIterator[AsyncSession]:
+    """A session whose work, including commits, is rolled back after the test."""
+    async with app.state.engine.connect() as connection:
+        transaction = await connection.begin()
+        async with AsyncSession(
+            bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+        ) as db:
+            yield db
+        await transaction.rollback()
+
+
+@pytest.fixture
+async def seeded(session: AsyncSession) -> AsyncSession:
+    await seed(session, TEST_PINS)
+    await session.commit()
+    return session
