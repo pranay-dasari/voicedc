@@ -103,3 +103,109 @@ Phase 1 approved and committed on a new branch, `build`; `main` holds only the P
 Choices beyond the spec: sample item names and SKUs for 1019, 1011, 1007 (A13); fixed order dates;
 a billed history dispatch behind 1007 so `dispatched_qty` equals the sum of its lines;
 `app/security.py` added to the layout.
+
+## Phase 3 — Business logic (2026-12-03)
+
+Phase 2 approved and committed on `build`. No `ordered_qty` trigger added.
+
+1. **Objective:** the dispatch rulebook works with no Gemini involvement. Met at service and
+   HTTP level.
+2. **Tasks:** lookup; propose / tap confirm / cancel / commit; confirmation gate; idempotency;
+   action log; backend read-back in en/hi/kn/te; demo login; session and action endpoints (A1).
+3. **Files:** `backend/app/services/*`, `backend/app/api/{auth,sessions,orders,dispatch,deps}.py`,
+   `backend/app/schemas/requests.py`, `backend/app/main.py`, `backend/pyproject.toml` (PyJWT),
+   `tests/{unit,integration,api}/*`, `tests/support.py`, `tests/conftest.py`, `README.md`.
+4. **Instructions:** read-back only from the backend; one canonical hash serialisation;
+   `SELECT … FOR UPDATE` on draft, order and order line.
+5. **Commands:** `make lint`, `make test`, `make e2e`, `make dev`, `curl` walk-through.
+6. **Tests:** backend 172 passed; frontend 2 passed; concurrency tests repeated 3 more times,
+   all passed. `make e2e` skipped (Phase 4). Scenarios 1–10, 13 and 18 pass at
+   service level, and 1–10, 13, 18 through HTTP. Voice confirmation is covered at service level
+   with injected text only; HTTP tests confirm by tap. Scenario 8 over HTTP only proves a request
+   without an order is refused and writes nothing; keeping the quantity is tested on the intake
+   service, which Phase 6 connects to the conversation.
+7. **Result:** met (≥ 20 tests; scenario 18 passes).
+8. **Manual:** `curl` transcript below. The scenarios have **not** been walked through by a person
+   yet. The dev database was reset to the clean seed afterwards (`alembic downgrade 0001`,
+   `make seed`).
+9. **Risks / limits:**
+   - The gate has never seen real speech. Timing, echo and native-script transcription must be
+     re-tested in Phases 5 and 6; it may reject genuine approvals.
+   - If the connection drops during the database commit itself the outcome is unknown; the error
+     says the save "did not complete" and a retry is safe because of the idempotency key.
+   - Action-log write failures are logged server-side and do not undo or fail a save, so the
+     audit trail can have a gap in that case.
+   - No login rate limit; four-digit demo PINs.
+10. **Checklist:** every business rule tested without AI ✔, concurrency test passes ✔, action
+    log rows written with latency ✔ (read-back rows have none until audio exists).
+
+### Interpretations to check
+- Gate is stricter than D1 in two ways: speech over the read-back that is not an approval (for
+  example a correction) also blocks, and a lone trailing "save" within 1.5 s of playback ending
+  is treated as echo. The 20 s window is measured from the end of the read-back.
+- `ravuru` and `aagidhe` left out of the approval words (D5). Added `nope`, `never`, `cancel`,
+  `illa`, `kaadu` and native-script forms to the negatives.
+- Approximate lookups (near order number, near customer name, number and name disagreeing) are
+  always offered as choices, never selected.
+- A blocked proposal also retires the earlier draft.
+- Only the `clerk` role can record dispatches.
+- HTTP `idempotency_key` on commit must match the draft's key, else `idempotency_key_mismatch`.
+- Responses are plain dicts (the Phase 5 tool results), not pydantic response models.
+
+### `curl` transcript (ids shortened, token not shown)
+
+```text
+$ curl -X POST /api/sessions -d '{}'
+{"session_id":"a058b351…","mode":"mock"}
+
+$ curl -X GET /api/orders/search?customer=ABC%20Traders&session_id=a058b351…
+{"status":"ambiguous","reason":"multiple_matches","choices":[{"n":1,"order_line_id":1,"order_no":"1024","customer":"ABC Traders","item":"M8 Flange Bolt","ordered_qty":60,"pending_qty":60,"unit":"pieces"},{"n":2,"order_line_id":2,"order_no":"1031","customer":"ABC Traders","item":"M10 Hex Nut","ordered_qty":25,"pending_qty":25,"unit":"pieces"}],"read_back":"I found 2 matching orders: order 1024, ABC Traders, with 60 pending, or order 1031, ABC Traders, with 25 pending. Which one?"}
+
+$ curl -X GET /api/orders/search?order_ref=9999&session_id=a058b351…
+{"status":"not_found","reason":"not_found","choices":[],"read_back":"I could not find that order. Please repeat or spell the order number or customer name."}
+
+$ curl -X GET /api/orders/search?order_ref=1011&session_id=a058b351…
+{"status":"found","reason":null,"choices":[{"n":1,"order_line_id":4,"order_no":"1011","customer":"Sample Co B","item":"Sample Bracket","ordered_qty":20,"pending_qty":20,"unit":"pieces"}],"read_back":"Order 1011. Sample Co B."}
+
+$ curl -X POST /api/dispatch/propose -d '{"session_id":"a058b351…","order_line_id":4,"quantity":40}'
+{"status":"blocked","reason":"quantity_exceeds_pending","order_no":"1011","max_allowed":20,"pending_qty":20,"read_back":"Only 20 pieces are pending on order 1011. Shall I record 20?"}
+
+$ curl -X POST /api/dispatch/propose -d '{"session_id":"a058b351…","order_line_id":1,"quantity":40,"note":"Balance planned for tomorrow"}'
+{"status":"ok","draft_id":"ac49fd44…","draft_hash":"sha256:7367ad08…","idempotency_key":"a058b351…-ac49fd44…-v1","order_no":"1024","customer":"ABC Traders","item":"M8 Flange Bolt","order_line_id":1,"unit":"pieces","ordered_qty":60,"already_dispatched":0,"pending_qty":60,"dispatch_now":40,"pending_after":20,"vehicle_no":null,"dispatch_date":"2026-12-03","note":"Balance planned for tomorrow","language":"en","read_back":"Order 1024, ABC Traders. 40 of 60. 20 pending. Save?","similar_recent":false,"expires_at":"2026-12-03T17:57:23Z","is_mock":true}
+
+$ curl -X POST /api/dispatch/commit -d '{"draft_id":"ac49fd44…","draft_hash":"sha256:7367ad08…"}'
+{"status":"awaiting_confirmation","reason":"no_read_back"}
+
+$ curl -X POST /api/dispatch/propose -d '{"session_id":"a058b351…","order_line_id":1,"quantity":38,"note":"Balance planned for tomorrow"}'
+{"status":"ok","draft_id":"054108e1…","draft_hash":"sha256:7c7212a2…","idempotency_key":"a058b351…-054108e1…-v1","order_no":"1024","customer":"ABC Traders","item":"M8 Flange Bolt","order_line_id":1,"unit":"pieces","ordered_qty":60,"already_dispatched":0,"pending_qty":60,"dispatch_now":38,"pending_after":22,"vehicle_no":null,"dispatch_date":"2026-12-03","note":"Balance planned for tomorrow","language":"en","read_back":"Order 1024, ABC Traders. 38 of 60. 22 pending. Save?","similar_recent":false,"expires_at":"2026-12-03T17:57:23Z","is_mock":true}
+
+$ curl -X POST /api/dispatch/ac49fd44…/confirm -d '{"draft_hash":"sha256:7367ad08…"}'
+{"status":"draft_cancelled"}
+
+$ curl -X POST /api/dispatch/054108e1…/confirm -d '{"draft_hash":"sha256:7c7212a2…"}'
+{"status":"confirmed","draft_id":"054108e1…","confirmed_via":"tap"}
+
+$ curl -X POST /api/dispatch/commit -d '{"draft_id":"054108e1…","draft_hash":"sha256:7c7212a2…"}'
+{"status":"saved","dispatch_id":2,"order_no":"1024","dispatched_qty":38,"pending_qty":22,"billing_status":"to_bill","confirmed_via":"tap","committed_at":"2026-12-03T17:52:23Z","language":"en","is_mock":true}
+
+$ curl -X POST /api/dispatch/commit -d '{"draft_id":"054108e1…","draft_hash":"sha256:7c7212a2…"}'
+{"status":"duplicate","dispatch_id":2,"order_no":"1024","dispatched_qty":38,"pending_qty":22,"billing_status":"to_bill","language":"en","is_mock":true}
+
+# action log
+1 2026-12-03T17:52:23Z backend lookup_order ambiguous 5ms MOCK
+2 2026-12-03T17:52:23Z backend lookup_order not_found 7ms MOCK
+3 2026-12-03T17:52:23Z backend lookup_order found 2ms MOCK
+4 2026-12-03T17:52:23Z backend validate quantity_exceeds_pending 3ms MOCK
+5 2026-12-03T17:52:23Z backend propose_dispatch blocked 11ms MOCK
+6 2026-12-03T17:52:23Z backend validate ok 5ms MOCK
+7 2026-12-03T17:52:23Z backend propose_dispatch ok 17ms MOCK
+8 2026-12-03T17:52:23Z backend read_back  - MOCK
+9 2026-12-03T17:52:23Z backend commit_dispatch awaiting_confirmation 9ms MOCK
+10 2026-12-03T17:52:23Z backend validate ok 2ms MOCK
+11 2026-12-03T17:52:23Z backend propose_dispatch ok 7ms MOCK
+12 2026-12-03T17:52:23Z backend read_back  - MOCK
+13 2026-12-03T17:52:23Z clerk confirm draft_cancelled 5ms MOCK
+14 2026-12-03T17:52:23Z clerk confirm confirmed 7ms MOCK
+15 2026-12-03T17:52:23Z backend commit_dispatch saved 22ms MOCK
+16 2026-12-03T17:52:23Z backend commit_dispatch duplicate 11ms MOCK
+```

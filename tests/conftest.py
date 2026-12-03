@@ -11,11 +11,14 @@ import asyncpg
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
+from support import World
 
 from app.config import Settings
 from app.main import create_app
+from app.models import Base
 from app.seed.seed_data import parse_pins, seed
 
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
@@ -98,3 +101,30 @@ async def seeded(session: AsyncSession) -> AsyncSession:
     await seed(session, TEST_PINS)
     await session.commit()
     return session
+
+
+async def _empty(app: FastAPI) -> None:
+    tables = ", ".join(Base.metadata.tables)
+    async with app.state.engine.begin() as connection:
+        name = await connection.scalar(text("SELECT current_database()"))
+        assert str(name).endswith("_test"), f"refusing to truncate {name}"
+        await connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+async def world(app: FastAPI) -> AsyncIterator[World]:
+    """Seeded data with real commits, for code that manages its own transactions."""
+    await _empty(app)
+    async with app.state.session_factory() as db, db.begin():
+        await seed(db, TEST_PINS)
+    built = World(app, user_id=0)
+    built.user_id = await built.user("clerk")
+    yield built
+    await _empty(app)
+
+
+@pytest.fixture
+async def clerk_client(world: World, client: AsyncClient) -> AsyncClient:
+    response = await client.post("/auth/demo-login", json={"name": "clerk", "pin": "1111"})
+    client.headers["Authorization"] = f"Bearer {response.json()['token']}"
+    return client

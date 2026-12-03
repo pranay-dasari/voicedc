@@ -3,12 +3,13 @@
 Voice dispatch recording for warehouse clerks. Hackathon prototype; the spec is
 [IMPLEMENTATION_PROMPT.md](IMPLEMENTATION_PROMPT.md).
 
-## Status: Phase 2 (schema and seed data)
+## Status: Phase 3 (dispatch rules, no AI yet)
 
 Working: the API, PostgreSQL, health checks, an installable PWA shell that shows whether
-both are reachable, the database schema and the demo seed data.
+both are reachable, the database schema, demo seed data, and the whole dispatch rulebook as an
+API: login, order lookup, draft, confirmation gate, idempotent save and action log.
 
-**Not built yet:** dispatch logic, login, screens, voice, Gemini, accounts view,
+**Not built yet:** screens, voice, Gemini, accounts view,
 export, offline queue. Playwright tests start in Phase 4.
 
 ## Requirements
@@ -68,7 +69,7 @@ Order 1007 has one seed history dispatch, marked `billed`.
 | supervisor | 3333 |
 
 PINs come from `DEMO_PINS` and are stored as scrypt hashes. Four-digit PINs are not real
-authentication. There is no login endpoint yet (Phase 3).
+authentication, and login attempts are not rate limited.
 
 ### How partial dispatch is represented
 
@@ -79,8 +80,38 @@ pending physically impossible at the database level, independent of any applicat
 hallucination. Two partial dispatches of 30 and 20 against 100 leave two `dispatches` rows, two
 `dispatch_lines` rows, `dispatched_qty = 50`, `pending_qty = 50`.
 
-(The dispatch logic that does this arrives in Phase 3. The immutability of `ordered_qty` is
+(The immutability of `ordered_qty` is
 guarded in application code only; the schema does not forbid a raw SQL update.)
+
+## API
+
+All `/api` routes need `Authorization: Bearer <token>` from `/auth/demo-login`.
+
+| Method | Path | Who |
+|---|---|---|
+| POST | `/auth/demo-login` `{name, pin}` | anyone |
+| POST | `/api/sessions` | clerk |
+| GET | `/api/sessions/{id}/actions` | the clerk who owns it, accounts, supervisor |
+| GET | `/api/orders/search?order_ref=&customer=&item=&language=&session_id=` | signed in |
+| POST | `/api/dispatch/propose` | clerk |
+| POST | `/api/dispatch/{draft_id}/confirm` `{draft_hash}` | the draft's clerk |
+| POST | `/api/dispatch/{draft_id}/cancel` | the draft's clerk |
+| POST | `/api/dispatch/commit` | the draft's clerk |
+
+Business outcomes come back as HTTP 200 with a `status` field (`ok`, `blocked`, `ambiguous`,
+`awaiting_confirmation`, `duplicate`, …). Errors are `{code, message}`.
+
+## How a dispatch gets saved
+
+1. A proposal creates a **draft** and retires earlier drafts of that session. The backend writes
+   the read-back sentence.
+2. A human confirms: a **tap**, or a spoken approval found by the backend in its own transcript.
+   HTTP callers cannot send a transcript or claim a confirmation.
+3. Commit re-checks everything in one transaction. A replay returns the existing record.
+
+Voice approval is deliberately strict: the whole utterance must be an approval ("yes",
+"save it", "haan ji"), spoken after the read-back finishes. Any correction, objection or other
+speech needs a fresh read-back. **No audio is involved yet**; this is tested with injected text.
 
 ## Configuration
 
@@ -93,6 +124,8 @@ over the LAN is not set up yet.
 
 ## Known limitations
 
+- Hindi, Kannada and Telugu sentences and approval words are **not reviewed by a speaker**.
+- Missing-field memory is held in server memory and is lost on restart.
 - The database does not stop a raw SQL update of `ordered_qty`, or a dispatch line that points
   at a different order from its dispatch. Both must be enforced by application code.
 - `npm audit` reports 4 moderate findings in build-time tooling (`glob`/`minimatch` via

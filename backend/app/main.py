@@ -7,10 +7,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health
+from app.api import auth, dispatch, health, orders, sessions
 from app.config import Settings, get_settings
 from app.db import make_engine, make_session_factory
 from app.errors import CatchUnhandledMiddleware, register_error_handlers
+from app.services.action_log import ActionLog
+from app.services.dispatch_service import DispatchService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,7 +30,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="VoiceDC", lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
-    app.state.session_factory = make_session_factory(engine)
+    factory = make_session_factory(engine)
+    app.state.session_factory = factory
+    app.state.action_log = ActionLog(factory, is_mock=settings.gemini_mode == "mock")
+    app.state.dispatch = DispatchService(factory, settings, app.state.action_log)
 
     # Order matters: the middleware added last is outermost, so CORS wraps error handling.
     app.add_middleware(CatchUnhandledMiddleware)
@@ -40,5 +45,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     register_error_handlers(app)
-    app.include_router(health.router)
+    for module in (health, auth, sessions, orders, dispatch):
+        app.include_router(module.router)
     return app
