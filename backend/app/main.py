@@ -7,7 +7,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, dispatch, health, orders, sessions
+from app.api import accounts, auth, dispatch, health, orders, sessions
+from app.live import relay as voice_relay
 from app.config import Settings, get_settings
 from app.db import make_engine, make_session_factory
 from app.errors import CatchUnhandledMiddleware, register_error_handlers
@@ -45,6 +46,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     register_error_handlers(app)
-    for module in (health, auth, sessions, orders, dispatch):
+    for module in (health, auth, sessions, orders, dispatch, accounts, voice_relay):
         app.include_router(module.router)
     return app
+
+
+app = create_app()

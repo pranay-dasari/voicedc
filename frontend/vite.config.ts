@@ -28,6 +28,14 @@ export default defineConfig({
       workbox: { globPatterns: ["**/*.{js,css,html,png}"] },
     }),
   ],
-  server: { port: 5173, strictPort: true },
-  test: { environment: "jsdom" },
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      "/ws":   { target: "ws://127.0.0.1:8000",   ws: true, changeOrigin: true },
+      "/auth": { target: "http://127.0.0.1:8000", changeOrigin: true },
+      "/api":  { target: "http://127.0.0.1:8000", changeOrigin: true },
+    },
+  },
+  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
 });

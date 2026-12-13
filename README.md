@@ -3,14 +3,15 @@
 Voice dispatch recording for warehouse clerks. Hackathon prototype; the spec is
 [IMPLEMENTATION_PROMPT.md](IMPLEMENTATION_PROMPT.md).
 
-## Status: Phase 3 (dispatch rules, no AI yet)
+## Status: Phase 4 (screens, typed input, no AI yet)
 
-Working: the API, PostgreSQL, health checks, an installable PWA shell that shows whether
-both are reachable, the database schema, demo seed data, and the whole dispatch rulebook as an
-API: login, order lookup, draft, confirmation gate, idempotent save and action log.
+Working: sign-in, the session screen with typed input, order choice, the confirm screen, saving by
+tap, blocked / missing / unknown / failed states, the action log with latencies, and dispatch
+history. Behind them: PostgreSQL, demo seed data, and the dispatch rulebook as an API
+(confirmation gate, idempotent save).
 
-**Not built yet:** screens, voice, Gemini, accounts view,
-export, offline queue. Playwright tests start in Phase 4.
+**Not built yet:** voice and Gemini (no audio is captured or played), accounts view actions,
+export, offline queue. Every record made today is labelled `MOCK`.
 
 ## Requirements
 
@@ -42,9 +43,28 @@ cd frontend && npm run build && npm run preview
 | `make test` | backend tests (own `voicedc_test` database) and frontend tests |
 | `make lint` | ruff, mypy, tsc, eslint |
 | `make check` | lint + test |
-| `make e2e` | prints SKIPPED until Phase 4 |
+| `make e2e` | Playwright tests of the typed journey, at 390×844 |
 | `make migrate` | applies database migrations |
 | `make seed` | inserts missing demo data; safe to re-run, does not reset anything |
+
+`make e2e` needs its browser once:
+
+```bash
+cd frontend && npx playwright install chromium --only-shell
+```
+
+It uses its own database (the configured name plus `_e2e`, reset on each test) and ports 8010
+(API) and 5180 (app), so it does not touch the development data.
+
+## Using the app
+
+Sign in as `clerk`, start a session, then type an order number or a customer name and a quantity.
+Nothing is saved until you tap **Tap to save** on the confirm screen. `accounts` and `supervisor`
+see only History for now.
+
+With `make dev` running, http://localhost:5173/?preview=confirm shows each screen state with
+made-up data and a picker to switch between them. It is not part of the production build. The
+"voice layout" entries show the wording planned for the voice phases.
 
 ## Data
 
@@ -97,6 +117,7 @@ All `/api` routes need `Authorization: Bearer <token>` from `/auth/demo-login`.
 | POST | `/api/dispatch/{draft_id}/confirm` `{draft_hash}` | the draft's clerk |
 | POST | `/api/dispatch/{draft_id}/cancel` | the draft's clerk |
 | POST | `/api/dispatch/commit` | the draft's clerk |
+| GET | `/api/dispatches` | clerk (own records), accounts, supervisor; newest 100 |
 
 Business outcomes come back as HTTP 200 with a `status` field (`ok`, `blocked`, `ambiguous`,
 `awaiting_confirmation`, `duplicate`, …). Errors are `{code, message}`.

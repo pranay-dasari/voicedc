@@ -209,3 +209,67 @@ $ curl -X POST /api/dispatch/commit -d '{"draft_id":"054108e1…","draft_hash":"
 15 2026-12-03T17:52:23Z backend commit_dispatch saved 22ms MOCK
 16 2026-12-03T17:52:23Z backend commit_dispatch duplicate 11ms MOCK
 ```
+
+## Phase 4 — Core frontend (2026-12-03)
+
+Phase 3 approved and committed on `build`. Playwright's headless Chromium (about 206 MB on disk,
+plus FFmpeg about 3 MB) was downloaded from `cdn.playwright.dev` into
+`~/Library/Caches/ms-playwright`.
+
+1. **Objective:** the §1.7 screens work end to end against the Phase 3 API with typed input.
+2. **Tasks:** login; session screen (session control, status chip, transcript, action log with
+   ms, timer); confirm screen; blocked / ambiguous / missing-field / success / failure /
+   loading / empty states; History; typed search → pick line → quantity (D8); dev state switcher.
+3. **Files:** `frontend/src/{screens,components,dev}/*`,
+   `frontend/src/lib/{api,types,storage}.ts`, `frontend/src/{App,main}.tsx`, `frontend/e2e/*`,
+   `frontend/playwright.config.ts`, frontend package and tool configs,
+   `backend/app/api/accounts.py`, `backend/app/main.py`, `backend/scripts/e2e_server.py`,
+   `tests/api/test_history.py`, `Makefile`, `README.md`. Removed `StatusRow.tsx` and
+   `tests/e2e/.gitkeep`.
+4. **Instructions:** mobile first, §4.7 tokens, every state reachable from the switcher.
+5. **Commands:** `make lint`, `make test`, `make e2e`, `make dev`, production build.
+6. **Tests:** backend 175 passed; frontend 9 passed (`DraftCard`, `ActionLog`, `OrderPicker`,
+   app); Playwright 8 passed: `e2e_typed_happy_path` (includes the 48 px target check on entry
+   and confirm), `e2e_confirm_screen_matches_draft`, `e2e_blocked_state`, `e2e_ambiguous_pick`,
+   `e2e_cancel`, correct-then-save, missing/unknown keeps the quantity, failed save retries.
+7. **Result:** met (the four named e2e tests are green at 390×844).
+8. **Manual:** walked by Claude by typing in the built-in browser at 390×844, then checked in the
+   database. Not yet walked by a person, and not on a real phone.
+
+   | Scenario | Typed | Seen |
+   |---|---|---|
+   | 5 two matches | ABC Traders, 5 | 1024 and 1031 offered; picked 1031; confirm 5 of 25 |
+   | 10 cancel | Cancel on that draft | "Cancelled. Nothing was saved.", empty form, no new row |
+   | 7 over pending | 1011, 40 | blocked, "Only 20 pieces are pending", offers Use 20; no row |
+   | 2 partial | 1019, 40 | pending 60; saved; History shows it as To bill, MOCK |
+   | 1 completes order | 1024, 20 (setup), then 40 | already dispatched 20, pending 0; order `closed` |
+
+   Missing-field, failure, loading, empty history and the voice layouts were viewed through the
+   switcher. A tab opened afterwards on those previews logged no console errors; the older tab
+   held Vite hot-reload errors (503, connection refused). The API log showed no errors. The dev
+   database was then reset to the clean seed.
+
+   **Against §1.7:** the header, session control, status chip, timer, action log, confirm
+   figures, quoted line, green save bar and Correct / Cancel are present. Differences:
+   - The real app says "Tap to save" and "Read-back (text only, not spoken yet)", and never shows
+     "Listening…", because there is no audio. The deck wording exists in the voice layout previews.
+   - No live partial transcript and no "Extract fields" row in the real app: nothing is heard or
+     extracted. The preview shows that row with made-up timings.
+   - The quoted sentence is the backend template (D4), "Order 1024, ABC Traders. 40 of 60. 20
+     pending. Save?", not the deck's shorter "40 pieces, 20 pending. Save?".
+   - With the typed form on screen, the action log is below the fold at 390×844. Revisit when
+     voice replaces the form as the main input.
+   - No language chip yet.
+9. **Risks / limits:**
+   - Scenario 8 keeps the typed fields in the browser; the server-side intake memory is still
+     not wired to HTTP (Phase 6).
+   - Lookup responses carry no `is_mock` field; Phase 5 requires it on every response.
+   - The 48 px check covers the entry and confirm screens only.
+10. **Checklist:** all 7 UI states ✔, matches deck ✔ with the differences above, typed path
+    works ✔, 48 px targets ✔ on entry and confirm.
+
+### Deviations to check
+- `GET /api/dispatches` (history list only) was added now; filters, unbilled and detail stay in
+  Phase 7.
+- Playwright specs live in `frontend/e2e`, not `tests/e2e` (§4.1), so Node can resolve modules.
+- `accounts` and `supervisor` see only History.

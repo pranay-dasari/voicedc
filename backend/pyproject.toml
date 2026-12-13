@@ -15,6 +15,7 @@ dependencies = [
   "pydantic>=2.7",
   "pydantic-settings>=2.3",
   "pyjwt>=2.9",
+  "google-genai>=1.0",
 ]
 
 [project.optional-dependencies]

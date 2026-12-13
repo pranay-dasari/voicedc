@@ -45,5 +45,6 @@ lint: install
 
 check: lint test
 
-e2e:
-	@echo "e2e: SKIPPED - Playwright tests start in Phase 4"
+# Needs the browser once: cd frontend && npx playwright install chromium --only-shell
+e2e: install db
+	cd frontend && npm run e2e
