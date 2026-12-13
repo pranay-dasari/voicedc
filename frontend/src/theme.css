@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme {
+  /* Primary palette — Design B */
+  --color-blue: #2563eb;
+  --color-blue-deep: #1d4ed8;
+  --color-blue-light: #eff6ff;
+  --color-blue-mid: #bfdbfe;
+  --color-ink: #0f172a;
+  --color-grey: #64748b;
+  --color-pale: #f8fafc;
+  --color-border: #e2e8f0;
+  --color-green: #15803d;
+  --color-green-pale: #f0fdf4;
+  --color-green-mid: #bbf7d0;
+  --color-red: #dc2626;
+  --color-red-pale: #fef2f2;
+  --color-red-mid: #fecaca;
+  --color-amber-pale: #fffbeb;
+  --color-amber: #d97706;
+  --color-amber-mid: #fde68a;
+  --color-surface: #ffffff;
+
+  --font-sans: "Google Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-pale font-sans text-ink antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+/* Waveform animation */
+@keyframes wave-1 { 0%,100% { height: 6px } 50% { height: 24px } }
+@keyframes wave-2 { 0%,100% { height: 10px } 50% { height: 32px } }
+@keyframes wave-3 { 0%,100% { height: 14px } 50% { height: 20px } }
+@keyframes wave-4 { 0%,100% { height: 8px } 50% { height: 28px } }
+
+.wave-bar { animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.wave-bar:nth-child(1)  { animation-name: wave-2; animation-duration: 0.9s; }
+.wave-bar:nth-child(2)  { animation-name: wave-1; animation-duration: 0.7s; animation-delay: 0.1s; }
+.wave-bar:nth-child(3)  { animation-name: wave-3; animation-duration: 1.1s; animation-delay: 0.05s; }
+.wave-bar:nth-child(4)  { animation-name: wave-4; animation-duration: 0.8s; animation-delay: 0.15s; }
+.wave-bar:nth-child(5)  { animation-name: wave-2; animation-duration: 1.0s; animation-delay: 0.2s; }
+.wave-bar:nth-child(6)  { animation-name: wave-1; animation-duration: 0.75s; animation-delay: 0.08s; }
+.wave-bar:nth-child(7)  { animation-name: wave-3; animation-duration: 0.95s; animation-delay: 0.12s; }
+.wave-bar:nth-child(8)  { animation-name: wave-4; animation-duration: 0.85s; animation-delay: 0.18s; }
+.wave-bar:nth-child(9)  { animation-name: wave-2; animation-duration: 1.05s; animation-delay: 0.06s; }
+.wave-bar:nth-child(10) { animation-name: wave-1; animation-duration: 0.9s; animation-delay: 0.14s; }
+.wave-bar:nth-child(11) { animation-name: wave-3; animation-duration: 0.8s; animation-delay: 0.1s; }

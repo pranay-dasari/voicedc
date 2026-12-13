@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "voicedc-dev", "runtimeExecutable": "make", "runtimeArgs": ["dev"], "port": 5173 },
+    { "name": "frontend-only", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "frontend", "run", "dev"], "port": 5173 },
+    {
+      "name": "voicedc-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend", "run", "preview"],
+      "port": 4173
+    }
+  ]
+}
