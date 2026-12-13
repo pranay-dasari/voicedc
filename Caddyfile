@@ -1,0 +1,18 @@
+# Replace YOUR_VM_IP with your GCP VM external IP, e.g. 34.100.123.45.nip.io
+# nip.io gives you a free domain + Let's Encrypt TLS automatically.
+# Example: if VM IP is 34.100.123.45 → use voicedc.34.100.123.45.nip.io
+
+{$CADDY_HOST} {
+    # WebSocket upgrade for /ws/voice
+    @ws {
+        path /ws/*
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    handle @ws {
+        reverse_proxy backend:8000
+    }
+
+    # All other API traffic
+    reverse_proxy backend:8000
+}
